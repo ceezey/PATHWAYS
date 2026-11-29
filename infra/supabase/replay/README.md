@@ -52,6 +52,14 @@ sign-in, public analytics and public media limits (`pathways.rate_limit_hit`).
 `Verify-Forward.ps1` checks the table and function grants and, as
 `pathways_runtime`, that the limit holds and only hashes are stored.
 
+Migration `0099_org_template_rule_save` replaces
+`pathways_rules_internal.configuration_operation` under `rules_config_owner`
+with typed scalar variables (`admitted_gen`, `admitted_wm`) instead of an
+unassigned `record`, fixing cold-session organization template rule saves.
+`Verify-Forward.ps1` checks the replaced function inventory and proves
+cold-session template create, draft, duplicate-code refusal, activation
+refusal, idempotency replay and copy-to-project on a fresh `psql` connection.
+
 Session liveness ships as migration-managed SQL; its historical deployment runner was removed on 2026-10-09 and remains in git history.
 
 ## Replay through Project/Activity creation-contract migration 0025
