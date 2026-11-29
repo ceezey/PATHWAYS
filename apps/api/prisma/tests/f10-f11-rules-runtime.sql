@@ -154,6 +154,23 @@ UNION ALL SELECT pg_temp.u(7300+g),pg_temp.u(1),pg_temp.u(307),pg_temp.u(7000+g)
 UNION ALL SELECT pg_temp.u(7400),pg_temp.u(1),pg_temp.u(307),pg_temp.u(7006),'PRE_TEST'::pathways.assessment_type,10,100,current_date-90,pg_temp.u(101);
 COMMIT;
 
+-- (0) 0099 cold-session proof: the very first configuration_operation call in this psql session has project IS NULL
+-- (organization template create and draft), before any project-scoped call warms the statement plan cache.
+BEGIN;
+SELECT pg_temp.act(1);
+INSERT INTO t_out SELECT 'tpl_cold',pathways.f10_rule_create(jsonb_build_object(
+ 'name','Cold org template','severity',NULL,'code','F10-TPL-COLD','clientOperationId',pg_temp.u(8990),
+ 'conditions',jsonb_build_object('kind','CONDITION','id','c1','metric','PROJECT_OVERDUE_DAYS','operator','GT','threshold','0'),
+ 'recommendations',jsonb_build_array(jsonb_build_object('id',pg_temp.u(8991),'title','T','text','X'))));
+INSERT INTO t_out SELECT 'tpl_cold_draft',pathways.f10_rule_draft((SELECT (doc->>'id')::uuid FROM t_out WHERE name='tpl_cold'),jsonb_build_object(
+ 'name','Cold org template v2','severity',NULL,'expectedVersion',1,'clientOperationId',pg_temp.u(8992),
+ 'conditions',jsonb_build_object('kind','CONDITION','id','c1','metric','PROJECT_OVERDUE_DAYS','operator','GT','threshold','2'),
+ 'recommendations',jsonb_build_array(jsonb_build_object('id',pg_temp.u(8993),'title','T','text','X'))));
+COMMIT;
+SELECT pg_temp.ok((SELECT doc->'projectId'='null'::jsonb AND doc->>'status'='DRAFT' AND (doc->>'version')::int=1 FROM t_out WHERE name='tpl_cold')
+ AND (SELECT doc->'projectId'='null'::jsonb AND doc->>'status'='DRAFT' AND (doc->>'version')::int=2 FROM t_out WHERE name='tpl_cold_draft'),
+ '0099 cold-session organization template create and draft succeed before any project-scoped call');
+
 -- (1) The system administrator creates and activates the overdue-days rule on P1 with three recommendations.
 BEGIN;
 SELECT pg_temp.act(1);
@@ -841,13 +858,22 @@ SELECT pathways.f10_rule_archive(r.id,jsonb_build_object('expectedVersion',r.ver
 INSERT INTO t_out SELECT 'reuse_again',pathways.f10_rule_create(pg_temp.rule_input(
  '{"kind":"CONDITION","id":"c1","metric":"PROJECT_OVERDUE_DAYS","operator":"GT","threshold":"0"}',
  jsonb_build_object('code','F10-REUSE','projectId',pg_temp.u(305),'clientOperationId',pg_temp.u(20014))));
--- templates (no projectId) compare with templates
+-- templates (no projectId) compare with templates; 0099 fixes cold-session save and supports drafting and copying into a project.
 INSERT INTO t_out SELECT 'tpl',pathways.f10_rule_create(pg_temp.rule_input(
  '{"kind":"CONDITION","id":"c1","metric":"PROJECT_OVERDUE_DAYS","operator":"GT","threshold":"0"}',
  jsonb_build_object('code','F10-TPL','clientOperationId',pg_temp.u(20020)))-'projectId');
 SELECT pg_temp.reject(format('SELECT pathways.f10_rule_create(%L::jsonb)',pg_temp.rule_input(
  '{"kind":"CONDITION","id":"c1","metric":"PROJECT_OVERDUE_DAYS","operator":"GT","threshold":"0"}',
  jsonb_build_object('code','F10-TPL','clientOperationId',pg_temp.u(20022)))-'projectId'),'42710','duplicate template code');
+INSERT INTO t_out SELECT 'tpl_draft',pathways.f10_rule_draft((SELECT (doc->>'id')::uuid FROM t_out WHERE name='tpl'),
+ (pg_temp.rule_input('{"kind":"CONDITION","id":"c1","metric":"PROJECT_OVERDUE_DAYS","operator":"GT","threshold":"5"}',
+  jsonb_build_object('name','Org template v2','clientOperationId',pg_temp.u(20024)))-'code'-'projectId')||'{"expectedVersion":1}');
+SELECT pg_temp.reject(format('SELECT pathways.f10_rule_activate(%L,%L::jsonb)',(SELECT (doc->>'id')::uuid FROM t_out WHERE name='tpl_draft'),
+ jsonb_build_object('expectedVersion',2,'clientOperationId',pg_temp.u(20026))),'22023','template cannot be activated directly');
+INSERT INTO t_out SELECT 'tpl_copy',pathways.f10_rule_create(pg_temp.rule_input(
+ '{"kind":"CONDITION","id":"c1","metric":"PROJECT_OVERDUE_DAYS","operator":"GT","threshold":"5"}',
+ jsonb_build_object('code','F10-TPL-COPY','projectId',pg_temp.u(305),
+  'templateId',(SELECT (doc->>'id')::uuid FROM t_out WHERE name='tpl_draft'),'clientOperationId',pg_temp.u(20028))));
 SELECT pg_temp.make_rule('cap'||g,302,'PROJECT_OVERDUE_DAYS','GT','0',1,20100+2*g) FROM generate_series(1,20) g;
 INSERT INTO t_out SELECT 'cap21',pathways.f10_rule_create(pg_temp.rule_input(
  '{"kind":"CONDITION","id":"c1","metric":"PROJECT_OVERDUE_DAYS","operator":"GT","threshold":"0"}',
@@ -858,6 +884,10 @@ COMMIT;
 SELECT pg_temp.ok((SELECT doc->>'status' FROM t_out WHERE name='dup_other_scope')='DRAFT','same code in another project is allowed');
 SELECT pg_temp.ok((SELECT doc->>'id' FROM t_out WHERE name='expect_retry')=(SELECT doc->>'id' FROM t_out WHERE name='rule_expect'),'retry returns the stored receipt');
 SELECT pg_temp.ok((SELECT doc->>'status' FROM t_out WHERE name='reuse_again')='DRAFT','an archived rule code can be reused');
+SELECT pg_temp.ok((SELECT doc->'projectId'='null'::jsonb AND doc->>'status'='DRAFT' AND (doc->>'version')::int=1 FROM t_out WHERE name='tpl')
+ AND (SELECT doc->'projectId'='null'::jsonb AND doc->>'status'='DRAFT' AND (doc->>'version')::int=2 FROM t_out WHERE name='tpl_draft')
+ AND (SELECT doc->>'projectId'=pg_temp.u(305)::text AND doc->>'templateOriginId'=(SELECT doc->>'id' FROM t_out WHERE name='tpl_draft')
+  FROM t_out WHERE name='tpl_copy'),'organization template create, draft and copy into a project succeed');
 
 -- 0092 (UC019): the latest recommendation outcome, with its note, actor name and time, is read only by outcome recorders.
 BEGIN;

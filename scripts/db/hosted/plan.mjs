@@ -4,7 +4,7 @@
 
 export const BASELINE = '0000_pathways_baseline_through_0026'
 
-// The exact 73-row migration ledger (baseline plus 0027-0057 and 0058-0098) this script must produce, in order. This is
+// The exact 74-row migration ledger (baseline plus 0027-0057 and 0058-0099) this script must produce, in order. This is
 // the repository's own migration directory listing (apps/api/prisma/migrations),
 // asserted against the real directory in hosted/plan.test.mjs so this literal
 // list can never silently drift from the repo.
@@ -82,6 +82,7 @@ export const MIGRATIONS_IN_ORDER = Object.freeze([
   '0096_audit_tamper_evidence',
   '0097_publication_checklist',
   '0098_rate_limiting',
+  '0099_org_template_rule_save',
 ])
 
 function range(from, to) {
@@ -308,6 +309,19 @@ export function buildPlan() {
     { type: 'deploy', migrations: range(97, 97) },
     // 0098 needs no preprovision: prisma creates the counter table and function and grants only pathways_runtime.
     { type: 'deploy', migrations: range(98, 98) },
+    // 0099 replaces configuration_operation, owned by rules_config_owner, under a rules_store_owner schema loan,
+    // so it needs a temporary SET-only chain to those two roles.
+    {
+      type: 'preprovision',
+      name: 'org-template-rule',
+      file: 'hosted-org-template-rule-preprovision.sql',
+    },
+    { type: 'deploy', migrations: range(99, 99) },
+    {
+      type: 'cleanup',
+      name: 'org-template-rule',
+      file: 'hosted-org-template-rule-cleanup.sql',
+    },
     { type: 'alter-runtime-role' },
     { type: 'postconditions' },
   ]
@@ -348,7 +362,7 @@ export function assertResumablePrefix(ledgerRows) {
   }
   if (appliedCount !== names.length) {
     throw new Error(
-      'Ledger is not an exact finished prefix of the expected 0000-0098 migrations; --resume refuses it',
+      'Ledger is not an exact finished prefix of the expected 0000-0099 migrations; --resume refuses it',
     )
   }
   return appliedCount
@@ -357,7 +371,7 @@ export function assertResumablePrefix(ledgerRows) {
 // Maps a count of already-applied migrations (from assertResumablePrefix) to
 // the plan step index to resume at. Cleanup steps are not tracked by the
 // Prisma ledger, so when resuming right after a migration that has a
-// following cleanup step (0031, 0034, 0041, 0044, 0053, 0060, 0062, 0063, 0072, 0073, 0075, 0076, 0090, 0091, 0092, 0093), that cleanup step is re-run;
+// following cleanup step (0031, 0034, 0041, 0044, 0053, 0060, 0062, 0063, 0072, 0073, 0075, 0076, 0090, 0091, 0092, 0093, 0099), that cleanup step is re-run;
 // each cleanup script's own preconditions reject a target that was already
 // cleaned, surfacing a clear error rather than silently skipping it.
 //
@@ -403,6 +417,8 @@ export function assertResumablePrefix(ledgerRows) {
 //    (temporary SET chain to six rules owner roles) granted before and revoked after 0092.
 //  * 0092_rules_outcomes_freshness and 0093_alert_outcome_notes follow the same two shapes for the alert-notes chain
 //    (temporary SET chain to rules_store_owner, rules_outcome_owner and rules_human_owner) granted before and revoked after 0093.
+//  * 0098_rate_limiting and 0099_org_template_rule_save follow the same two shapes for the org-template-rule chain
+//    (temporary rules_store_owner and rules_config_owner SET chain) granted before and revoked after 0099.
 // The caller therefore checks live database state (whether prisma still holds a temporary
 // rules owner membership) and passes it in as `residualOwnerMemberships`.
 // 0042_proof_session_beneficiary_count has no preprovision/cleanup pair (see buildPlan), so a
@@ -432,6 +448,8 @@ const PRIOR_BUILD_COMPLETION_POINTS = [
   '0091_backup_recovery',
   '0092_rules_outcomes_freshness',
   '0093_alert_outcome_notes',
+  '0098_rate_limiting',
+  '0099_org_template_rule_save',
 ]
 
 // The migrations whose completion is ambiguous with a residual temporary owner chain, and the
@@ -452,6 +470,7 @@ const RESIDUAL_CHAIN_CLEANUPS = Object.freeze({
   '0091_backup_recovery': 'backup',
   '0092_rules_outcomes_freshness': 'rules-outcomes',
   '0093_alert_outcome_notes': 'alert-notes',
+  '0099_org_template_rule_save': 'org-template-rule',
 })
 // Ledger counts at which the caller must read live owner-membership state.
 export const RESIDUAL_CHAIN_MIGRATIONS = Object.freeze([
@@ -478,6 +497,8 @@ export const RESIDUAL_CHAIN_MIGRATIONS = Object.freeze([
   '0091_backup_recovery',
   '0092_rules_outcomes_freshness',
   '0093_alert_outcome_notes',
+  '0098_rate_limiting',
+  '0099_org_template_rule_save',
 ])
 
 export function planIndexForAppliedCount(appliedCount, { residualOwnerMemberships = false } = {}) {
