@@ -144,8 +144,8 @@ test('runHostedBuild executes the full plan in order against a fake IO and reach
     )
   }
   assert.ok(kinds.includes('resolve'))
-  assert.equal(kinds.filter((k) => k === 'deploy').length, 64)
-  assert.equal(kinds.filter((k) => k === 'psqlFile').length, 35) // 18 preprovision + 17 cleanup
+  assert.equal(kinds.filter((k) => k === 'deploy').length, 65)
+  assert.equal(kinds.filter((k) => k === 'psqlFile').length, 37) // 19 preprovision + 18 cleanup
 })
 
 test('runHostedBuild passes the captured original_prisma_database_create value to the rules cleanup', async () => {

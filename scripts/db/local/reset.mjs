@@ -49,6 +49,8 @@ const preprovision = {
   '0092_rules_outcomes_freshness': 'hosted-rules-outcomes-preprovision.sql',
   // 0093 replaces and adds rules-owned functions through a SET-only chain to three rules owner roles.
   '0093_alert_outcome_notes': 'hosted-alert-notes-preprovision.sql',
+  // 0099 replaces a rules_config_owner function through a SET-only chain to that role and rules_store_owner.
+  '0099_org_template_rule_save': 'hosted-org-template-rule-preprovision.sql',
 }
 // Hosted DBAs revoke the temporary owner-role memberships right after 0031 and 0034 (and the later pairs).
 // Local runs the same reviewed cleanups at the same points, so later migrations (0037's
@@ -90,6 +92,8 @@ const cleanup = {
   '0092_rules_outcomes_freshness': ['hosted-rules-outcomes-cleanup.sql', []],
   // 0093's temporary SET chain to three rules owner roles is revoked right after it.
   '0093_alert_outcome_notes': ['hosted-alert-notes-cleanup.sql', []],
+  // 0099's temporary SET chain to rules_store_owner and rules_config_owner is revoked right after it.
+  '0099_org_template_rule_save': ['hosted-org-template-rule-cleanup.sql', []],
 }
 
 function run(command, args, { input, env, label } = {}) {

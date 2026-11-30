@@ -107,6 +107,7 @@ describe('Legacy public table retirement contract', () => {
       '0096_audit_tamper_evidence',
       '0097_publication_checklist',
       '0098_rate_limiting',
+      '0099_org_template_rule_save',
     ])
     expect(migration).toContain("migration_name='0094_session_management'")
     expect(migration).toContain("current_user <> 'prisma'")
