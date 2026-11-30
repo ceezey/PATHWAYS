@@ -26,8 +26,8 @@ test('MIGRATIONS_IN_ORDER matches the real migrations directory exactly, in orde
   assert.deepEqual([...MIGRATIONS_IN_ORDER].sort(), onDisk)
   // The migrations directory holds one folder per Prisma migration. 0000
   // squashes the original 0001-0026 into a single reviewed baseline, so the
-  // ledger has 73 rows (baseline plus 0027-0057 and 0058-0098) even though the numbering has gaps.
-  assert.equal(MIGRATIONS_IN_ORDER.length, 73)
+  // ledger has 74 rows (baseline plus 0027-0057 and 0058-0099) even though the numbering has gaps.
+  assert.equal(MIGRATIONS_IN_ORDER.length, 74)
   assert.equal(MIGRATIONS_IN_ORDER[0], BASELINE)
 })
 
@@ -143,6 +143,9 @@ test('the dry-run plan order exactly matches the documented stop points', () => 
     'deploy:0096_audit_tamper_evidence',
     'deploy:0097_publication_checklist',
     'deploy:0098_rate_limiting',
+    'preprovision:org-template-rule',
+    'deploy:0099_org_template_rule_save',
+    'cleanup:org-template-rule',
     'alter-runtime-role',
     'postconditions',
   ])
@@ -749,10 +752,25 @@ test('planIndexForAppliedCount on a 0000-0097 ledger resumes at the 0098 deploy'
   ])
 })
 
-test('planIndexForAppliedCount on a complete 0000-0098 ledger resumes at alter-runtime-role', () => {
+test('planIndexForAppliedCount on a 0000-0098 ledger resumes at the org-template-rule preprovision, or at the 0099 deploy with residual owner memberships', () => {
+  const plan = buildPlan()
+  const applied = MIGRATIONS_IN_ORDER.indexOf('0098_rate_limiting') + 1
+  const fresh = planIndexForAppliedCount(applied)
+  assert.equal(plan[fresh].type, 'preprovision')
+  assert.equal(plan[fresh].name, 'org-template-rule')
+  const granted = planIndexForAppliedCount(applied, { residualOwnerMemberships: true })
+  assert.deepEqual(plan[granted].migrations, ['0099_org_template_rule_save'])
+})
+
+test('planIndexForAppliedCount on a complete 0000-0099 ledger resumes at alter-runtime-role, or at the org-template-rule cleanup with residual owner memberships', () => {
   const plan = buildPlan()
   assert.equal(
     plan[planIndexForAppliedCount(MIGRATIONS_IN_ORDER.length)].type,
     'alter-runtime-role',
   )
+  const residual = planIndexForAppliedCount(MIGRATIONS_IN_ORDER.length, {
+    residualOwnerMemberships: true,
+  })
+  assert.equal(plan[residual].type, 'cleanup')
+  assert.equal(plan[residual].name, 'org-template-rule')
 })

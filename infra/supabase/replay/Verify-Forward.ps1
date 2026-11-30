@@ -85,6 +85,7 @@ $forwardInventory = @(
   '0096_audit_tamper_evidence'
   '0097_publication_checklist'
   '0098_rate_limiting'
+  '0099_org_template_rule_save'
 )
 if (($forwardMigrations.Name -join ',') -cne ($forwardInventory -join ',')) { throw 'Forward migration inventory requires renewed review.' }
 
@@ -173,7 +174,8 @@ function Invoke-ForwardDeploy {
     [switch]$ProvisionTestCaseGaps,
     [switch]$ProvisionBackup,
     [switch]$ProvisionRulesOutcomes,
-    [switch]$ProvisionAlertNotes
+    [switch]$ProvisionAlertNotes,
+    [switch]$ProvisionOrgTemplateRule
   )
   Assert-ForwardTarget $Database
   $beforeDeployLog = Read-ForwardPostgresLog
@@ -247,6 +249,10 @@ function Invoke-ForwardDeploy {
     if ($ProvisionAlertNotes) {
       # DBA prerequisite for 0093; temporary SET-only chain to three rules owner roles.
       Invoke-LocalSql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'forward-alert-notes-preprovision.sql'))) $Database
+    }
+    if ($ProvisionOrgTemplateRule) {
+      # DBA prerequisite for 0099; temporary SET-only chain to rules_store_owner and rules_config_owner.
+      Invoke-LocalSql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'forward-org-template-rule-preprovision.sql'))) $Database
     }
     # Native failure is expected only for the isolated copied fault migration.
     $savedPreference = $ErrorActionPreference
@@ -345,6 +351,11 @@ function Invoke-ForwardDeploy {
       # Run after a successful 0093 deploy and also after a failed/rolled-back attempt.
       Assert-ForwardTarget $Database
       Invoke-LocalSql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'forward-alert-notes-cleanup.sql'))) $Database
+    }
+    if ($ProvisionOrgTemplateRule) {
+      # Run after a successful 0099 deploy and also after a failed/rolled-back attempt.
+      Assert-ForwardTarget $Database
+      Invoke-LocalSql ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'forward-org-template-rule-cleanup.sql'))) $Database
     }
   }
   if (($Provision -or $ProvisionCore) -and -not $ExpectFailure) {
@@ -771,21 +782,22 @@ SELECT NOT EXISTS(SELECT FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_ro
     $forwardBackup = $migration.Name -ceq '0091_backup_recovery'
     $forwardOutcomes = $migration.Name -ceq '0092_rules_outcomes_freshness'
     $forwardAlertNotes = $migration.Name -ceq '0093_alert_outcome_notes'
-    foreach ($db in $forwardDatabases[0..1]) { Invoke-ForwardDeploy -Database $db -Provision:($migration.Name -ceq '0031_f10_f11_rules_runtime') -ProvisionCore:($migration.Name -ceq '0034_core_feature_completion') -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 31) { Invoke-ForwardDeploy -Database 'pathways_phase4_forward_restore' -Provision:($migration.Name -ceq '0031_f10_f11_rules_runtime') -ProvisionCore:($migration.Name -ceq '0034_core_feature_completion') -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 34) { Invoke-ForwardDeploy -Database 'pathways_phase4_core_retry' -ProvisionCore:($migration.Name -ceq '0034_core_feature_completion') -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 36) { Invoke-ForwardDeploy -Database 'pathways_phase4_pdf_retry' -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 37) { Invoke-ForwardDeploy -Database 'pathways_phase4_pin_retry' -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 38) { Invoke-ForwardDeploy -Database 'pathways_phase4_import_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 39) { Invoke-ForwardDeploy -Database 'pathways_phase4_partner_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 40) { Invoke-ForwardDeploy -Database 'pathways_phase4_drf_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 41) { Invoke-ForwardDeploy -Database 'pathways_phase4_media_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 42) { Invoke-ForwardDeploy -Database 'pathways_phase4_psc_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 43) { Invoke-ForwardDeploy -Database 'pathways_phase4_oex_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 44) { Invoke-ForwardDeploy -Database 'pathways_phase4_prv_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 45) { Invoke-ForwardDeploy -Database 'pathways_phase4_f9a_retry' -ProvisionMedia:$forwardMedia -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 59) { Invoke-ForwardDeploy -Database 'pathways_phase4_rar_retry' -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
-    if ([int]$migration.Name.Substring(0,4) -ge 60) { Invoke-ForwardDeploy -Database 'pathways_phase4_rmt_retry' -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes }
+    $forwardOrgTemplate = $migration.Name -ceq '0099_org_template_rule_save'
+    foreach ($db in $forwardDatabases[0..1]) { Invoke-ForwardDeploy -Database $db -Provision:($migration.Name -ceq '0031_f10_f11_rules_runtime') -ProvisionCore:($migration.Name -ceq '0034_core_feature_completion') -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 31) { Invoke-ForwardDeploy -Database 'pathways_phase4_forward_restore' -Provision:($migration.Name -ceq '0031_f10_f11_rules_runtime') -ProvisionCore:($migration.Name -ceq '0034_core_feature_completion') -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 34) { Invoke-ForwardDeploy -Database 'pathways_phase4_core_retry' -ProvisionCore:($migration.Name -ceq '0034_core_feature_completion') -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 36) { Invoke-ForwardDeploy -Database 'pathways_phase4_pdf_retry' -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 37) { Invoke-ForwardDeploy -Database 'pathways_phase4_pin_retry' -ProvisionPin:$forwardPin -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 38) { Invoke-ForwardDeploy -Database 'pathways_phase4_import_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 39) { Invoke-ForwardDeploy -Database 'pathways_phase4_partner_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 40) { Invoke-ForwardDeploy -Database 'pathways_phase4_drf_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 41) { Invoke-ForwardDeploy -Database 'pathways_phase4_media_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 42) { Invoke-ForwardDeploy -Database 'pathways_phase4_psc_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 43) { Invoke-ForwardDeploy -Database 'pathways_phase4_oex_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 44) { Invoke-ForwardDeploy -Database 'pathways_phase4_prv_retry' -ProvisionMedia:$forwardMedia -ProvisionReview:$forwardReview -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 45) { Invoke-ForwardDeploy -Database 'pathways_phase4_f9a_retry' -ProvisionMedia:$forwardMedia -ProvisionExpense:$forwardExpense -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 59) { Invoke-ForwardDeploy -Database 'pathways_phase4_rar_retry' -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
+    if ([int]$migration.Name.Substring(0,4) -ge 60) { Invoke-ForwardDeploy -Database 'pathways_phase4_rmt_retry' -ProvisionRulesCatalog:$forwardCatalog -ProvisionRulesEscalation:$forwardEscalation -ProvisionRulesScopeMemo:$forwardScopeMemo -ProvisionRulesSeverity:$forwardSeverity -ProvisionRulesMetrics:$forwardMetrics -ProvisionIndicatorSummary:$forwardSummary -ProvisionSadddExact:$forwardSaddd -ProvisionTestCaseGaps:$forwardGaps -ProvisionBackup:$forwardBackup -ProvisionRulesOutcomes:$forwardOutcomes -ProvisionAlertNotes:$forwardAlertNotes -ProvisionOrgTemplateRule:$forwardOrgTemplate }
   }
   foreach ($db in $forwardDatabases[0..1]) {
     if ((Read-ForwardLedger $db ("migration_name NOT IN ('" + ($forwardInventory -join "','") + "')")) -cne $originalForwardLedgers[$db]) { throw 'Historical ledger rows changed during forward upgrade.' }
@@ -1367,7 +1379,7 @@ SELECT ((SELECT pg_catalog.pg_get_userbyid(relowner)='prisma' AND relrowsecurity
   Write-Output 'FORWARD_0089_PROJECT_MAP_PINS_INVENTORY=PASS'
   # 0090 inventory: the prisma-owned public view counter with row security on, no policy and no API-role grant, the three
   # runtime-only definers (public view counter, password reset audit, dashboard view throttle) with their reviewed bodies,
-  # and configuration_operation with its distinct rule conflict codes, no schema CREATE loan and no residual owner chain.
+  # and configuration_operation (replaced by 0099, so its 0099 md5), no schema CREATE loan and no residual owner chain.
   foreach ($db in @('pathways_phase4_baseline', 'pathways_phase4_forward_restore')) {
     $gapShape = Read-ForwardSql $db @"
 SELECT ((SELECT pg_catalog.pg_get_userbyid(relowner)='prisma' AND relrowsecurity AND NOT relforcerowsecurity
@@ -1385,7 +1397,7 @@ SELECT ((SELECT pg_catalog.pg_get_userbyid(relowner)='prisma' AND relrowsecurity
    AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=""'] AND has_function_privilege('pathways_runtime',p.oid,'EXECUTE')
    AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
    AND NOT has_function_privilege('service_role',p.oid,'EXECUTE'))=3
- AND (SELECT pg_catalog.md5(prosrc)='9c27a063e27d3b2b05321f357b590329' AND pg_catalog.pg_get_userbyid(proowner)='rules_config_owner'
+ AND (SELECT pg_catalog.md5(prosrc)='3d64999ce786efdb1acd7ce86cd082db' AND pg_catalog.pg_get_userbyid(proowner)='rules_config_owner'
    AND prosecdef AND provolatile='v' AND proconfig IS NOT DISTINCT FROM ARRAY['search_path=""']
   FROM pg_catalog.pg_proc WHERE oid='pathways_rules_internal.configuration_operation(uuid,jsonb,text)'::pg_catalog.regprocedure)
  AND NOT has_schema_privilege('rules_config_owner','pathways_rules_internal','CREATE')
@@ -1614,6 +1626,83 @@ ROLLBACK;
     if ($rateRuntime.Trim() -cne 'true') { throw "0098 rate limiting runtime check differs in $db." }
   }
   Write-Output 'FORWARD_0098_RATE_LIMITING_RUNTIME=PASS'
+  # 0099 inventory: configuration_operation under rules_config_owner with typed admission variables, no schema CREATE loan and no residual owner chain.
+  foreach ($db in @('pathways_phase4_baseline', 'pathways_phase4_forward_restore')) {
+    $orgTemplateShape = Read-ForwardSql $db @'
+SELECT ((SELECT pg_catalog.md5(prosrc)='3d64999ce786efdb1acd7ce86cd082db' AND pg_catalog.pg_get_userbyid(proowner)='rules_config_owner'
+   AND prosecdef AND provolatile='v' AND proconfig IS NOT DISTINCT FROM ARRAY['search_path=""']
+  FROM pg_catalog.pg_proc WHERE oid='pathways_rules_internal.configuration_operation(uuid,jsonb,text)'::pg_catalog.regprocedure)
+ AND NOT has_schema_privilege('rules_config_owner','pathways_rules_internal','CREATE')
+ AND NOT has_schema_privilege('prisma','pathways_rules_internal','CREATE')
+ AND NOT EXISTS(SELECT FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid=m.roleid
+  WHERE m.member=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname='prisma') AND r.rolname LIKE 'rules\_%\_owner'))::text;
+'@
+    if ($orgTemplateShape.Trim() -cne 'true') { throw "0099 organization template rule inventory differs in $db." }
+  }
+  Write-Output 'FORWARD_0099_ORG_TEMPLATE_RULE_INVENTORY=PASS'
+  # 0099 cold-session proof: a fresh psql backend (no prior configuration_operation call in this connection) creates and drafts
+  # an organization template rule (projectId omitted), replays idempotently, rejects duplicate code (42710) and activation (22023),
+  # and copies the template into a project, inside a rolled-back transaction.
+  $coldTemplateCheck = Read-ForwardSql 'pathways_phase4_rmt_retry' @'
+BEGIN;
+SET LOCAL SESSION AUTHORIZATION pathways_runtime;
+DO $$
+DECLARE
+ created jsonb;
+ retried jsonb;
+ drafted jsonb;
+ copied jsonb;
+ base_input jsonb;
+ refused text;
+BEGIN
+ PERFORM pg_catalog.set_config('request.jwt.claim.sub','7e000000-0000-4000-8000-000000000201',true),
+  pg_catalog.set_config('app.organization_id','7e000000-0000-4000-8000-000000000001',true),
+  pg_catalog.set_config('app.user_id','7e000000-0000-4000-8000-000000000101',true);
+ base_input:=jsonb_build_object(
+  'name','Cold Session Org Template',
+  'severity',NULL,
+  'code','F10-COLD-TPL',
+  'clientOperationId','7e000000-0000-4000-8000-000000099001',
+  'conditions',jsonb_build_object('kind','CONDITION','id','c1','metric','PROJECT_OVERDUE_DAYS','operator','GT','threshold','0'),
+  'recommendations',jsonb_build_array(jsonb_build_object('id','7e000000-0000-4000-8000-000000099101','title','Escalate','text','Follow up on overdue project')));
+ created:=pathways.f10_rule_create(base_input);
+ IF created->>'id' IS NULL OR created->'projectId' IS DISTINCT FROM 'null'::jsonb OR created->>'status' IS DISTINCT FROM 'DRAFT' OR (created->>'version')::int IS DISTINCT FROM 1 THEN
+  RAISE EXCEPTION 'cold template create failed: %',created;
+ END IF;
+ retried:=pathways.f10_rule_create(base_input);
+ IF retried->>'id' IS DISTINCT FROM created->>'id' THEN
+  RAISE EXCEPTION 'cold template idempotency replay mismatch';
+ END IF;
+ refused:=NULL;
+ BEGIN
+  PERFORM pathways.f10_rule_create(base_input||jsonb_build_object('clientOperationId','7e000000-0000-4000-8000-000000099002'));
+ EXCEPTION WHEN OTHERS THEN refused:=SQLSTATE; END;
+ IF refused IS DISTINCT FROM '42710' THEN RAISE EXCEPTION 'expected 42710 on duplicate template code, got %',refused; END IF;
+ drafted:=pathways.f10_rule_draft((created->>'id')::uuid,
+  (base_input-'code')||jsonb_build_object('name','Cold Session Org Template v2','expectedVersion',1,'clientOperationId','7e000000-0000-4000-8000-000000099003'));
+ IF drafted->>'id' IS NULL OR drafted->'projectId' IS DISTINCT FROM 'null'::jsonb OR drafted->>'status' IS DISTINCT FROM 'DRAFT' OR (drafted->>'version')::int IS DISTINCT FROM 2 THEN
+  RAISE EXCEPTION 'cold template draft failed: %',drafted;
+ END IF;
+ refused:=NULL;
+ BEGIN
+  PERFORM pathways.f10_rule_activate((drafted->>'id')::uuid,jsonb_build_object('expectedVersion',2,'clientOperationId','7e000000-0000-4000-8000-000000099004'));
+ EXCEPTION WHEN OTHERS THEN refused:=SQLSTATE; END;
+ IF refused IS DISTINCT FROM '22023' THEN RAISE EXCEPTION 'expected 22023 on template activate, got %',refused; END IF;
+ copied:=pathways.f10_rule_create(base_input||jsonb_build_object(
+  'code','F10-COLD-COPY',
+  'projectId','7e000000-0000-4000-8000-000000000305',
+  'templateId',drafted->>'id',
+  'clientOperationId','7e000000-0000-4000-8000-000000099005'));
+ IF copied->>'projectId' IS DISTINCT FROM '7e000000-0000-4000-8000-000000000305' OR copied->>'templateOriginId' IS DISTINCT FROM drafted->>'id' THEN
+  RAISE EXCEPTION 'cold template copy into project failed: %',copied;
+ END IF;
+END $$;
+RESET SESSION AUTHORIZATION;
+SELECT 'true';
+ROLLBACK;
+'@
+  if ($coldTemplateCheck.Trim() -cne 'true') { throw "0099 organization template cold-session check failed: $coldTemplateCheck" }
+  Write-Output 'FORWARD_0099_ORG_TEMPLATE_RULE_COLD_SESSION=PASS'
 } finally {
   foreach ($key in $forwardPriorEnvironment.Keys) { Set-Item -LiteralPath "Env:$key" -Value $forwardPriorEnvironment[$key] }
 }
