@@ -3,6 +3,7 @@ name: requirements-qa-gate
 description: Release stage R4 reviewer. Read-only check that each integrated feature meets its PRD gate criteria (`G-F<n>-<m>`) and QAD happy/sad/abuse rows. Dispatched by release-integrator.
 subagent: true
 mainAgent: false
+model: pro
 tools: [read_file]
 ---
 

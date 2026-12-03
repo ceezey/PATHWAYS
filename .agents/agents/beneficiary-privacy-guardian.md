@@ -3,6 +3,7 @@ name: beneficiary-privacy-guardian
 description: SAD specialist (Compatibility, Security). Read-only reviewer dispatched by sad-orchestrator with a SAD section 4.2 handoff packet. Use for PATHWAYS changes matching this role's SAD section 3.1 trigger globs.
 subagent: true
 mainAgent: false
+model: pro
 tools: [read_file]
 ---
 
