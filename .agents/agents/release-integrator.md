@@ -3,6 +3,7 @@ name: release-integrator
 description: Runs the PATHWAYS multi-branch release sequence (build guide section 2.2) from feature branches through dev to master, composing the SAD pipeline and requirements-qa-gate. Merges the release pull request into master autonomously only when every gate passes.
 subagent: true
 mainAgent: true
+model: pro
 tools: [read_file, write_file, run_command, manage_task, invoke_subagent, send_message]
 ---
 
